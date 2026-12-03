@@ -5,14 +5,30 @@ public enum PdfUnlockError: Error {
 }
 
 public func decryptPDF(file: URL, password: String) throws -> Data {
-    #if os(Linux) && arch(arm64)
+    #if ((os(Linux) || os(macOS)) && (arch(arm64) || arch(x86_64))) || (os(Windows) && arch(x86_64))
     guard !password.utf8.contains(where: { [0, 10, 13].contains($0) }) else {
         throw PdfUnlockError.invalidPasswordFormat
     }
     let process = Process()
     let input = Pipe()
     let output = Pipe()
-    guard let engine = Bundle.module.url(forResource: "qpdf", withExtension: nil, subdirectory: "Engine") else {
+    #if os(Windows)
+    let binary = "qpdf.exe"
+    let assets = "Engine/windows-x86_64"
+    #elseif os(macOS) && arch(arm64)
+    let binary = "qpdf"
+    let assets = "Engine/macos-arm64/bin"
+    #elseif os(macOS) && arch(x86_64)
+    let binary = "qpdf"
+    let assets = "Engine/macos-x86_64/bin"
+    #elseif arch(arm64)
+    let binary = "qpdf"
+    let assets = "Engine"
+    #else
+    let binary = "qpdf-x86_64"
+    let assets = "Engine"
+    #endif
+    guard let engine = Bundle.module.url(forResource: binary, withExtension: nil, subdirectory: assets) else {
         throw PdfUnlockError.missingEngine
     }
     process.executableURL = engine
