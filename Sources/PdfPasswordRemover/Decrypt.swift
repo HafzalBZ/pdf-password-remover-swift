@@ -1,18 +1,22 @@
 import Foundation
 
 public enum PdfUnlockError: Error {
-    case invalidPasswordFormat, decryptionFailed
+    case invalidPasswordFormat, decryptionFailed, unsupportedPlatform, missingEngine
 }
 
 public func decryptPDF(file: URL, password: String) throws -> Data {
+    #if os(Linux) && arch(arm64)
     guard !password.utf8.contains(where: { [0, 10, 13].contains($0) }) else {
         throw PdfUnlockError.invalidPasswordFormat
     }
     let process = Process()
     let input = Pipe()
     let output = Pipe()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-    process.arguments = ["qpdf", "--warning-exit-0", "--password-file=-", "--decrypt",
+    guard let engine = Bundle.module.url(forResource: "qpdf", withExtension: nil, subdirectory: "Engine") else {
+        throw PdfUnlockError.missingEngine
+    }
+    process.executableURL = engine
+    process.arguments = ["--warning-exit-0", "--password-file=-", "--decrypt",
                          file.standardizedFileURL.path, "-"]
     process.standardInput = input
     process.standardOutput = output
@@ -24,4 +28,7 @@ public func decryptPDF(file: URL, password: String) throws -> Data {
     process.waitUntilExit()
     guard process.terminationStatus == 0 else { throw PdfUnlockError.decryptionFailed }
     return bytes
+    #else
+    throw PdfUnlockError.unsupportedPlatform
+    #endif
 }
